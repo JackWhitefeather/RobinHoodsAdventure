@@ -1,7 +1,7 @@
 // The last fight: drag, aim and loose silver arrows at the missing scale.
 const CHINK = { x: 340, y: 156 };
 let dr = null;
-function startDragon() {
+function startDragon(retry) {
   scene = 'dragon'; setSong('dragon');
   dr = { hp: 8, state: 'idle', t: 2, rear: 0, shots: 24, arrows: [], fire: [], waves: [], cycle: 0, vial: null, vialT: 7, resupply: 0, msg: '', msgT: 0, low: false, spit: 0, won: false };
   P.maxHp = maxLife();
@@ -11,6 +11,7 @@ function startDragon() {
     touchSeen ? "Put your finger on Robin, drag back, and let go to shoot. Your other thumb moves, jumps and ducks."
       : "Press on Robin, drag back and release to shoot. Move with A and D, jump with W or right-click, duck with S.",
     "Shoot the glowing gap in its belly when it rears up. Jump the tail and low fire. Duck high fire."]);
+  briefing = null; if (!retry) openBrief(true);
 }
 function note(m) { dr.msg = m; dr.msgT = 1.6; }
 function nearRobin(p) { return Math.hypot(p.x - P.x, p.y - (P.y - 18)) < 48; }

@@ -16,7 +16,7 @@ function advance() {
   if (!dialog.length && dialogDone) { const d = dialogDone; dialogDone = null; d(); }
 }
 
-function startLevel(n) {
+function startLevel(n, retry) {
   levelNo = n; L = LEVELS[n]; scene = 'play'; setSong(L.song);
   P.maxHp = maxLife();
   Object.assign(P, { x: 40, y: FLOOR, vx: 0, vy: 0, hp: P.maxHp, inv: 0, face: 1, safeX: 40, attack: 0, bow: false, crouch: false, ground: true });
@@ -26,6 +26,7 @@ function startLevel(n) {
   items = L.items.map(([k, x, y]) => ({ k, x, y }));
   allies = L.allies.map(([who, x, lines, gift]) => ({ who, x, lines, gift, met: false }));
   banner = `Level ${n + 1}: ${L.name}`; bannerT = 2.5;
+  briefing = null; if (!retry) openBrief(true);
 }
 function makeEnemy(type, x) {
   const d = { toad: [2, 16, 16], imp: [2, 12, 28], bat: [1, 16, 10], knight: [4, 16, 38], boar: [1, 44, 36], guy: [1, 16, 40], sheriff: [1, 18, 42] }[type];
@@ -46,8 +47,8 @@ function damage(n, fromX, fire) {
   if (P.hp <= 0) fall();
 }
 function fall() {
-  if (scene === 'dragon') say(["Robin falls... but the men of Sherwood drag him clear. Catch your breath and try again."], startDragon);
-  else say(["Robin falls... but he rises again. Try once more."], () => startLevel(levelNo));
+  if (scene === 'dragon') say(["Robin falls... but the men of Sherwood drag him clear. Catch your breath and try again."], () => startDragon(true));
+  else say(["Robin falls... but he rises again. Try once more."], () => startLevel(levelNo, true));
   P.hp = 0;
 }
 
@@ -246,6 +247,53 @@ function drawChoice() {
   text(touchSeen ? 'Tap your choice' : 'Click your choice, or press 1, 2 or 3', W / 2, 212, 11);
 }
 
+// Briefing card: shown when a level opens, and again from the ? button.
+const BRIEFS = [
+  { title: 'Level 1: Sherwood Forest', goal: 'Cross the forest and beat the Bramble Boar.',
+    win: [['shield', 'Magic Shield: yours when the boar falls'], ['heart', 'Hearts: walk over them to heal'], ['ally', 'Yellow ! : walk up to a friend for help']],
+    def: ['High dart: stand and face it', 'Low dart: duck or jump', 'A sword swing knocks darts down', 'Boar: jump its charge, then strike', 'while it sees stars'] },
+  { title: 'Level 2: Caves and Marsh', goal: 'Beat Sir Guy and win back the longbow.',
+    win: [['bow', "Merlin's Longbow: yours when Guy falls"], ['vial', 'Blue vial: walk over it to fill the shield'], ['heart', 'Hearts: walk over them to heal']],
+    def: ['Magic shield covers you by itself', 'but weakens with every hit', 'Enemy shield high: duck and stab', 'Enemy shield low: stand and strike', 'Jump the gaps over the water'] },
+  { title: 'Level 3: Nottingham Castle', goal: 'Beat the Sheriff and take the tower key.',
+    win: [['key', 'Tower Key: yours when the Sheriff falls'], ['ally', 'Friar Tuck: silver arrows near the end'], ['vial', 'Blue vial: fills the magic shield'], ['heart', 'Hearts: walk over them to heal']],
+    def: ['High dart: stand and face it', 'Low dart: duck or jump', 'Enemy shield high: duck and stab', 'Enemy shield low: stand and strike', 'Look for vials up on ledges'] },
+  { title: 'The Dragon Tower', goal: 'Hit the gap in its belly 8 times. Free Miriam!',
+    win: [['bow', 'Drag back from Robin, let go to shoot'], ['vial', 'Blue vial: run over it to fill the shield'], ['ally', 'Out of arrows? Tuck throws more']],
+    def: ['Shoot only when it rears up', 'High fire: duck', 'Low fire: jump', 'Tail wave: jump', 'Keep moving from falling embers'] },
+];
+let briefing = null, briefAge = 0, briefFirst = false;
+function openBrief(first) { briefing = scene === 'dragon' ? 3 : levelNo; briefAge = 0; briefFirst = first; }
+const HELP = { x: 465, y: 14 };
+function updateBrief(dt) {
+  briefAge += dt;
+  if (briefAge < .6) return;
+  const hit = (x, w) => taps.some(t => t.x > x && t.x < x + w && t.y > 232 && t.y < 262);
+  if (hit(30, 90)) { briefing = null; dialog = []; dialogDone = null; save(); scene = 'map'; setSong('title'); }
+  else if (hit(180, 120) || presses.some(p => p === 'ok' || p === 'jump' || p === 'attack' || p === 'help')) briefing = null;
+}
+function drawBrief() {
+  const b = BRIEFS[briefing];
+  box(0, 0, W, H, 'rgba(12,9,4,.96)'); g.strokeStyle = '#caa45a'; g.lineWidth = 2; g.strokeRect(5, 5, W - 10, H - 10);
+  text(b.title, W / 2, 20, 16, '#ffe070');
+  text('Objective: ' + b.goal, W / 2, 40, 11);
+  text('REWARDS AND PICKUPS', 20, 62, 10, '#9fdcff', 'left');
+  b.win.forEach(([k, s], i) => {
+    const y = 86 + i * 28;
+    if (k === 'ally') { box(29, y - 9, 4, 10, '#ffd54a'); box(29, y + 4, 4, 4, '#ffd54a'); } else drawPickup(k, 31, y + 8, 0);
+    text(s, 46, y, 9, '#fff', 'left');
+  });
+  text('STAYING ALIVE', 272, 62, 10, '#ffb0a0', 'left');
+  b.def.forEach((s, i) => text(s, 272, 80 + i * 17, 10, '#fff', 'left'));
+  text('Earn XP by winning fights. Each new rank: choose Life, Strength or Endurance.', W / 2, 190, 9, '#ffe070');
+  text('CONTROLS', W / 2, 206, 9, '#9fdcff');
+  text(touchSeen ? '◀ ▶ move   ▲ jump   ▼ duck   ⚔ strike   ? this menu'
+    : 'Hold to walk · point high to jump, low to duck · right-click to strike · H this menu', W / 2, 220, 9.5);
+  for (const [x, w, label, c] of [[30, 90, 'Map', '#5a4a2a'], [180, 120, briefFirst ? 'Start' : 'Resume', '#2f6a34']]) {
+    box(x, 232, w, 30, c); g.strokeStyle = '#caa45a'; g.strokeRect(x, 232, w, 30); text(label, x + w / 2, 247, 13);
+  }
+}
+
 const NODES = [{ x: 90, y: 175 }, { x: 240, y: 120 }, { x: 390, y: 80 }];
 function updateMap() {
   for (const t of taps) NODES.forEach((n, i) => { if (i <= S.done && Math.hypot(t.x - n.x, t.y - n.y) < 34) startLevel(i); });
@@ -305,7 +353,10 @@ let last = performance.now();
 function step(dt) {
   clock += dt; bannerT -= dt;
   if (presses.includes('mute')) muted = !muted;
-  if (dialog.length) {
+  const playing = scene === 'play' || scene === 'dragon';
+  if (briefing !== null) updateBrief(dt);
+  else if (playing && (presses.includes('help') || taps.some(t => Math.hypot(t.x - HELP.x, t.y - HELP.y) < 20))) { taps.forEach(t => { t.mode = 'used'; }); openBrief(false); }
+  else if (dialog.length) {
     dialogAge += dt;
     if (taps.length || presses.some(p => p === 'ok' || p === 'jump' || p === 'attack')) { taps.forEach(t => { if (t.mode === 'free') t.mode = 'used'; }); advance(); }
   } else if (choosing()) updateChoice(dt);
@@ -325,9 +376,11 @@ function draw() {
   else { box(0, 0, W, H, '#f0a860'); box(0, FLOOR, W, 60, '#3a6a30'); circle(240, 90, 40, '#ffe9a0');
     drawRobin({ x: 214, y: FLOOR, face: 1, attack: 0 }, clock); drawMiriam(250, FLOOR, clock); drawAlly('john', 120, FLOOR, clock); drawAlly('tuck', 160, FLOOR, clock); drawAlly('scarlet', 320, FLOOR, clock); drawAlly('alan', 365, FLOOR, clock);
     text('THE END', W / 2, 36, 30, '#5a1a0a'); }
-  if (touchSeen && (scene === 'play' || scene === 'dragon') && !dialog.length && !choosing())
+  if (touchSeen && (scene === 'play' || scene === 'dragon') && !dialog.length && !choosing() && briefing === null)
     for (const b of BUTTONS) { if (scene === 'dragon' && b.k === 'attack') continue; circle(b.x, b.y, b.r, 'rgba(255,255,255,.18)'); text(b.label, b.x, b.y, b.r * .8); }
-  if (dialog.length) drawDialog();
+  if ((scene === 'play' || scene === 'dragon') && briefing === null) { circle(HELP.x, HELP.y, 11, 'rgba(0,0,0,.5)'); text('?', HELP.x, HELP.y, 14, '#ffe070'); }
+  if (briefing !== null) drawBrief();
+  else if (dialog.length) drawDialog();
   else if (choosing()) drawChoice();
 }
 function frame(now) {

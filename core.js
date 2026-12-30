@@ -36,7 +36,7 @@ let presses = [];                // one-shot presses this frame
 let taps = [];                   // screen clicks this frame
 let touchSeen = matchMedia('(pointer: coarse)').matches;
 const KEYMAP = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowDown: 'down', s: 'down',
-  ArrowUp: 'jump', w: 'jump', ' ': 'jump', j: 'attack', x: 'attack', f: 'attack', Enter: 'ok', m: 'mute', Escape: 'map', 1: 'pick1', 2: 'pick2', 3: 'pick3' };
+  ArrowUp: 'jump', w: 'jump', ' ': 'jump', j: 'attack', x: 'attack', f: 'attack', Enter: 'ok', m: 'mute', Escape: 'map', 1: 'pick1', 2: 'pick2', 3: 'pick3', h: 'help' };
 addEventListener('keydown', e => {
   const k = KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (!k) return;
