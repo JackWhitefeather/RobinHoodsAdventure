@@ -246,7 +246,7 @@ function drawTitle() {
   box(0, 0, W, H, '#16301c');
   for (let i = 0; i < 12; i++) { const x = i * 46; box(x + 14, 120, 8, 110, '#0d2012'); circle(x + 18, 110 + (i % 3) * 14, 32, '#0d2012'); }
   box(0, FLOOR, W, 60, '#2a1c10');
-  text("ROBINHOOD'S ADVENTURE", W / 2, 54, 30, '#ffe070');
+  text("ROBINHOODS ADVENTURE", W / 2, 54, 30, '#ffe070');
   text('A Robin Hood adventure', W / 2, 84, 13, '#cfeecb');
   drawRobin({ x: 160, y: FLOOR, face: 1, attack: 0, bow: true }, clock); drawMiriam(330, FLOOR, clock); drawAlly('john', 100, FLOOR, clock);
   text(touchSeen ? 'Tap to begin' : 'Click to begin', W / 2, 140, 16);
