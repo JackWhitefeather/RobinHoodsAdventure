@@ -58,7 +58,7 @@ function drawEnemy(e, t) {
       box(-5, -18, 10, 14, '#4f7a3a'); circle(0, -22, 7, '#6fa34e'); box(2, -24, 3, 3, '#ff5030');
       poly([[-7, -26], [-3, -34], [-1, -27]], '#2f4d22'); poly([[1, -28], [6, -35], [6, -25]], '#2f4d22');
       box(-4, -4, 3, 4, '#2f4d22'); box(2, -4, 3, 4, '#2f4d22');
-      if (e.cool < .5) line(4, e.aimLow ? -8 : -20, 14, e.aimLow ? -8 : -20, '#f5e6a0', 2);
+      if (e.cool < 1) line(4, e.aimLow ? -8 : -26, 18, e.aimLow ? -8 : -26, '#fff27a', 3);
     } else if (e.type === 'bat') {
       const flap = Math.sin(t * 20) * 7;
       poly([[0, -6], [-15, -10 - flap], [-8, -3]], '#3d2b52'); poly([[0, -6], [15, -10 - flap], [8, -3]], '#3d2b52');

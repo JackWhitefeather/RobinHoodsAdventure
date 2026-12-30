@@ -1,7 +1,7 @@
 // Scenes, Robin, enemies and the travel map.
 let scene = 'title', L = null, levelNo = 0, cam = 0, clock = 0, dialog = [], dialogDone = null, dialogAge = 0, banner = '', bannerT = 0, winT = 0, holdFor = .25;
 const SAVE = 'greenwood-save';
-const fresh = () => ({ done: 0, shield: 0, hasShield: false, bow: false, xp: 0, rank: 0 });
+const fresh = () => ({ done: 0, shield: 0, hasShield: false, bow: false, xp: 0, rank: 0, life: 0, str: 0, end: 0 });
 let S = fresh();
 try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE)) || {}); } catch (_) {}
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch (_) {} }
@@ -18,7 +18,7 @@ function advance() {
 
 function startLevel(n) {
   levelNo = n; L = LEVELS[n]; scene = 'play'; setSong(L.song);
-  P.maxHp = 16 + S.rank * 2;
+  P.maxHp = maxLife();
   Object.assign(P, { x: 40, y: FLOOR, vx: 0, vy: 0, hp: P.maxHp, inv: 0, face: 1, safeX: 40, attack: 0, bow: false, crouch: false, ground: true });
   cam = touchSeen ? -130 : 0; winT = 0; shots = []; boss = null; bossOn = false; cleared = false; dialog = [];
   S.shield = S.hasShield ? 100 : 0;
@@ -37,7 +37,7 @@ function damage(n, fromX, fire) {
   if (P.inv > 0 || (scene === 'dragon' && dr.won)) return;
   if (S.shield > 0) {                            // the magic shield soaks less and less as it dims
     n = Math.max(fire ? 0 : 1, Math.round(n * (1 - .8 * S.shield / 100)));
-    S.shield = Math.max(0, S.shield - (fire ? 12 : 9));
+    S.shield = Math.max(0, S.shield - (fire ? 12 : 9) * (1 - .2 * S.end));
     SFX.clink();
   }
   P.hp -= n; P.inv = 1.1;
@@ -71,7 +71,7 @@ function movePlayer(dt, c, ground, plats, minX, maxX) {
 function strikeBox() { return { x: P.face > 0 ? P.x + 6 : P.x - 32, y: P.y - (P.crouch ? 13 : 24), w: 26, h: 8 }; }
 function gainXp(n) {
   S.xp += n;
-  if (S.xp >= (S.rank + 1) * 60) { S.xp = 0; S.rank++; P.maxHp += 2; P.hp = P.maxHp; banner = 'Stronger! More life and a keener blade'; bannerT = 2; SFX.get(); }
+  if (S.xp >= (S.rank + 1) * 60) { S.xp = 0; S.rank++; chooseAge = 0; SFX.get(); }
 }
 const bodyBox = e => ({ x: e.x - e.w / 2, y: e.y - e.h, w: e.w, h: e.h });
 
@@ -85,7 +85,7 @@ function updateEnemy(e, dt) {
     else { e.vy += 850 * dt; const nx = e.x + e.vx * dt; if (L.ground.some(([a, b]) => nx > a + 6 && nx < b - 6)) e.x = nx; e.y += e.vy * dt; if (e.y >= FLOOR) { e.y = FLOOR; e.ground = true; } }
   } else if (e.type === 'imp') {
     e.face = Math.sign(dx) || 1;
-    if (e.cool <= 0 && dist < 240) { shots.push({ x: e.x + e.face * 10, y: e.y - (e.aimLow ? 8 : 26), vx: e.face * 140 }); e.cool = rnd(1.8, 2.6); e.aimLow = Math.random() < .5; }
+    if (e.cool <= 0 && dist < 240) { shots.push({ x: e.x + e.face * 10, y: e.y - (e.aimLow ? 8 : 26), vx: e.face * 85 }); e.cool = rnd(2.8, 3.6); e.aimLow = Math.random() < .5; }
   } else if (e.type === 'bat') {
     e.face = Math.sign(dx) || 1;
     if (dist < 170) { e.x += e.face * 45 * dt; e.y += clamp(P.y - 16 - e.y, -1, 1) * 40 * dt; }
@@ -102,7 +102,7 @@ function updateEnemy(e, dt) {
     if (e.guardT <= 0) { e.guard = P.crouch && Math.random() < .7 ? 'low' : Math.random() < .5 ? 'high' : 'low'; e.guardT = boss_ ? rnd(.8, 1.5) : rnd(1.5, 2.5); }
     if (dist > 30 && dist < 220) { const nx = e.x + e.face * speed * dt; if (L.ground.some(([a, b]) => nx > a + 8 && nx < b - 8)) { e.x = nx; e.moving = true; } }
     if (dist < 40 && e.cool <= 0) { e.strike = .25; e.cool = boss_ ? 1.3 : 1.8; if (Math.abs(P.y - e.y) < 30) { const low = e.guard === 'high', blocked = P.attack <= 0 && P.face === -e.face && P.crouch === low && P.ground; if (blocked) SFX.clink(); else damage(boss_ ? 3 : 2, e.x, false); } }
-    if (e.type === 'sheriff' && dist > 70 && e.cool <= 0) { const low = Math.random() < .5; shots.push({ x: e.x + e.face * 12, y: e.y - (low ? 8 : 26), vx: e.face * 170 }); e.cool = 1.8; }
+    if (e.type === 'sheriff' && dist > 70 && e.cool <= 0) { shots.push({ x: e.x + e.face * 12, y: e.y - (e.aimLow ? 8 : 26), vx: e.face * 120 }); e.cool = 2.4; e.aimLow = Math.random() < .5; }
     if (e.type === 'guy') { if (e.ground && dist < 90 && Math.random() < dt * .5) { e.vy = -250; e.ground = false; } if (!e.ground) { e.vy += 850 * dt; e.y += e.vy * dt; if (e.y >= FLOOR) { e.y = FLOOR; e.ground = true; } } }
   }
   if (e === boss) e.x = clamp(e.x, L.arena + 20, L.length - 20);
@@ -115,7 +115,7 @@ function hitEnemy(e) {
     if ((e.guard === 'low') === low) { SFX.clink(); e.flash = .25; return; }
   }
   const power = e.type === 'boar' && e.state !== 'stun' ? .5 : 1;
-  e.hp -= power * (1 + Math.min(S.rank, 4) * .25); e.flash = .35; SFX.hit();
+  e.hp -= power * (1 + S.str * .25); e.flash = .35; SFX.hit();
   if (e !== boss) e.x += P.face * 8;
   if (e.hp <= 0) {
     e.dead = true; gainXp(e === boss ? 60 : e.type === 'knight' ? 20 : 8);
@@ -179,7 +179,7 @@ function updatePlay(dt) {
 function hud() {
   text('ROBIN', 8, 10, 9, '#fff', 'left'); box(46, 7, P.maxHp * 4 + 2, 8, '#000'); box(47, 8, Math.max(0, P.hp) * 4, 6, '#e33');
   if (S.hasShield) { text('SHIELD', 8, 22, 9, '#9fdcff', 'left'); box(52, 19, 62, 8, '#000'); box(53, 20, Math.round(S.shield * .6), 6, '#4ab3ff'); }
-  text('Rank ' + (S.rank + 1) + '   XP ' + S.xp, 8, 34, 8, '#ffe070', 'left');
+  text(`Rank ${S.rank + 1}   XP ${S.xp}/${(S.rank + 1) * 60}   Life +${S.life}  Strength +${S.str}  Endurance +${S.end}`, 8, 34, 8, '#ffe070', 'left');
 }
 
 function drawPlay() {
@@ -200,7 +200,10 @@ function drawPlay() {
   for (const [x, y, w] of L.plats) { box(x, y, w, 10, L.dirt); box(x, y, w, 4, L.top); }
   for (const a of allies) drawAlly(a.who, a.x, FLOOR, t);
   for (const it of items) drawPickup(it.k, it.x, it.y, t);
-  for (const e of enemies) drawEnemy(e, t);
+  for (const e of enemies) {
+    drawEnemy(e, t);
+    if (e.cool < 1 && (e.type === 'imp' || e.type === 'sheriff') && Math.abs(P.x - e.x) < 240) text(e.aimLow ? '▼ LOW' : '▲ HIGH', e.x, e.y - e.h - 14, 10, e.aimLow ? '#ffb060' : '#fff27a');
+  }
   for (const s of shots) { box(s.x - 6, s.y - 1, 12, 2, '#f5e6a0'); box(s.vx > 0 ? s.x + 4 : s.x - 7, s.y - 2, 3, 4, '#3a5'); }
   if (P.inv <= 0 || Math.floor(t * 20) % 2) drawRobin(P, t);
   drawShieldAura(P, S.shield, t);
@@ -208,6 +211,39 @@ function drawPlay() {
   hud();
   if (boss && !cleared) { text(L.bossName, 380, 10, 9, '#ffb0a0'); box(330, 17, 100, 6, '#300'); box(330, 17, Math.max(0, boss.hp / L.bossHp) * 100, 6, '#e33'); }
   if (bannerT > 0) text(banner, W / 2, 56, 15, '#ffe070');
+}
+
+// Each new rank earns one upgrade, chosen by the player.
+const maxLife = () => 16 + S.life * 4;
+const UPGRADES = [
+  { k: 'life', name: 'Life', note: 'Longer life bar', max: 99 },
+  { k: 'str', name: 'Strength', note: 'Harder sword blows', max: 4 },
+  { k: 'end', name: 'Endurance', note: 'Magic shield lasts longer', max: 3 },
+];
+let chooseAge = 0;
+const owed = () => S.rank - S.life - S.str - S.end;
+const choosing = () => !dialog.length && (scene === 'play' || scene === 'map') && owed() > 0;
+const cardX = i => 40 + i * 140;
+function updateChoice(dt) {
+  chooseAge += dt;
+  if (chooseAge < .8) return;                      // so fight taps do not pick by accident
+  UPGRADES.forEach((u, i) => {
+    const picked = presses.includes('pick' + (i + 1)) || taps.some(t => t.x > cardX(i) && t.x < cardX(i) + 120 && t.y > 100 && t.y < 190);
+    if (!picked || owed() <= 0 || S[u.k] >= u.max) return;
+    S[u.k]++; chooseAge = 0; SFX.get(); save();
+    P.maxHp = maxLife(); P.hp = P.maxHp; P.inv = Math.max(P.inv, 1.5);
+  });
+}
+function drawChoice() {
+  box(0, 0, W, H, 'rgba(0,0,0,.7)');
+  text('NEW RANK! Choose one', W / 2, 70, 20, '#ffe070');
+  UPGRADES.forEach((u, i) => {
+    const x = cardX(i), full = S[u.k] >= u.max;
+    box(x, 100, 120, 90, full ? '#333' : '#2f5a34'); g.strokeStyle = '#caa45a'; g.lineWidth = 2; g.strokeRect(x, 100, 120, 90);
+    text(u.name, x + 60, 122, 15); text(full ? 'Full' : u.note, x + 60, 146, 8.5, '#e8dcb0');
+    text('now +' + S[u.k], x + 60, 170, 10, '#9fdcff');
+  });
+  text(touchSeen ? 'Tap your choice' : 'Click your choice, or press 1, 2 or 3', W / 2, 212, 11);
 }
 
 const NODES = [{ x: 90, y: 175 }, { x: 240, y: 120 }, { x: 390, y: 80 }];
@@ -272,7 +308,8 @@ function step(dt) {
   if (dialog.length) {
     dialogAge += dt;
     if (taps.length || presses.some(p => p === 'ok' || p === 'jump' || p === 'attack')) { taps.forEach(t => { if (t.mode === 'free') t.mode = 'used'; }); advance(); }
-  } else if (scene === 'title') {
+  } else if (choosing()) updateChoice(dt);
+  else if (scene === 'title') {
     setSong('title'); if (taps.length || presses.includes('ok') || presses.includes('attack') || presses.includes('jump')) scene = 'map';
   } else if (scene === 'map') updateMap();
   else if (scene === 'play') updatePlay(dt);
@@ -288,9 +325,10 @@ function draw() {
   else { box(0, 0, W, H, '#f0a860'); box(0, FLOOR, W, 60, '#3a6a30'); circle(240, 90, 40, '#ffe9a0');
     drawRobin({ x: 214, y: FLOOR, face: 1, attack: 0 }, clock); drawMiriam(250, FLOOR, clock); drawAlly('john', 120, FLOOR, clock); drawAlly('tuck', 160, FLOOR, clock); drawAlly('scarlet', 320, FLOOR, clock); drawAlly('alan', 365, FLOOR, clock);
     text('THE END', W / 2, 36, 30, '#5a1a0a'); }
-  if (touchSeen && (scene === 'play' || scene === 'dragon') && !dialog.length)
+  if (touchSeen && (scene === 'play' || scene === 'dragon') && !dialog.length && !choosing())
     for (const b of BUTTONS) { if (scene === 'dragon' && b.k === 'attack') continue; circle(b.x, b.y, b.r, 'rgba(255,255,255,.18)'); text(b.label, b.x, b.y, b.r * .8); }
   if (dialog.length) drawDialog();
+  else if (choosing()) drawChoice();
 }
 function frame(now) {
   const dt = Math.min(.033, (now - last) / 1000); last = now;

@@ -4,6 +4,7 @@ let dr = null;
 function startDragon() {
   scene = 'dragon'; setSong('dragon');
   dr = { hp: 8, state: 'idle', t: 2, rear: 0, shots: 24, arrows: [], fire: [], waves: [], cycle: 0, vial: null, vialT: 7, resupply: 0, msg: '', msgT: 0, low: false, spit: 0, won: false };
+  P.maxHp = maxLife();
   Object.assign(P, { x: 165, y: FLOOR, vx: 0, vy: 0, face: 1, hp: P.maxHp, inv: 1, attack: 0, bow: true, ground: true, crouch: false });
   S.shield = 100;
   say(["The Ashen Wyrm coils at the top of the tower. Behind it, Miriam!",
