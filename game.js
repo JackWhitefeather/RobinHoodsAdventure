@@ -1,5 +1,5 @@
 // Scenes, Robin, enemies and the travel map.
-let scene = 'title', L = null, levelNo = 0, cam = 0, clock = 0, dialog = [], dialogDone = null, dialogAge = 0, banner = '', bannerT = 0;
+let scene = 'title', L = null, levelNo = 0, cam = 0, clock = 0, dialog = [], dialogDone = null, dialogAge = 0, banner = '', bannerT = 0, winT = 0, holdFor = .25;
 const SAVE = 'greenwood-save';
 const fresh = () => ({ done: 0, shield: 0, hasShield: false, bow: false, xp: 0, rank: 0 });
 let S = fresh();
@@ -9,9 +9,9 @@ function save() { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch (
 const P = { x: 40, y: FLOOR, vx: 0, vy: 0, w: 12, face: 1, ground: true, crouch: false, attack: 0, cool: 0, hp: 16, maxHp: 16, inv: 0, moving: false, safeX: 40, bow: false };
 let enemies = [], shots = [], items = [], allies = [], boss = null, bossOn = false, cleared = false;
 
-function say(lines, done) { dialog = lines.slice(); dialogDone = done || null; dialogAge = 0; }
+function say(lines, done, hold = .25) { holdFor = hold; dialog = lines.slice(); dialogDone = done || null; dialogAge = 0; }
 function advance() {
-  if (dialogAge < .25) return;
+  if (dialogAge < holdFor) return;
   dialog.shift(); dialogAge = 0;
   if (!dialog.length && dialogDone) { const d = dialogDone; dialogDone = null; d(); }
 }
@@ -20,7 +20,7 @@ function startLevel(n) {
   levelNo = n; L = LEVELS[n]; scene = 'play'; setSong(L.song);
   P.maxHp = 16 + S.rank * 2;
   Object.assign(P, { x: 40, y: FLOOR, vx: 0, vy: 0, hp: P.maxHp, inv: 0, face: 1, safeX: 40, attack: 0, bow: false, crouch: false, ground: true });
-  cam = touchSeen ? -130 : 0; shots = []; boss = null; bossOn = false; cleared = false; dialog = [];
+  cam = touchSeen ? -130 : 0; winT = 0; shots = []; boss = null; bossOn = false; cleared = false; dialog = [];
   S.shield = S.hasShield ? 100 : 0;
   enemies = L.enemies.map(([type, x]) => makeEnemy(type, x));
   items = L.items.map(([k, x, y]) => ({ k, x, y }));
@@ -119,7 +119,7 @@ function hitEnemy(e) {
   if (e !== boss) e.x += P.face * 8;
   if (e.hp <= 0) {
     e.dead = true; gainXp(e === boss ? 60 : e.type === 'knight' ? 20 : 8);
-    if (e === boss) { cleared = true; shots = []; items.push({ k: L.reward, x: clamp(e.x, L.arena + 30, L.length - 30), y: FLOOR }); }
+    if (e === boss) { cleared = true; shots = []; winT = 1.5; P.inv = 9; banner = L.bossName + ' is beaten!'; bannerT = 1.5; }
     else if (Math.random() < .2) items.push({ k: 'heart', x: e.x, y: FLOOR });
   }
 }
@@ -131,7 +131,9 @@ function collect(it) {
   if (it.k === 'shield') { S.hasShield = true; S.shield = 100; }
   if (it.k === 'bow') S.bow = true;
   S.done = Math.max(S.done, levelNo + 1); save();
-  say(L.after, () => { if (levelNo === 2) startDragon(); else { scene = 'map'; setSong('title'); } });
+  const prize = { shield: 'THE MAGIC SHIELD', bow: "MERLIN'S LONGBOW", key: 'THE TOWER KEY' }[it.k];
+  const next = levelNo === 2 ? 'The dragon tower is next.' : `Level ${levelNo + 2} is now open.`;
+  say([`YOU WON ${prize}! ${next}`, ...L.after], () => { if (levelNo === 2) startDragon(); else { scene = 'map'; setSong('title'); } }, 1);
 }
 
 function updatePlay(dt) {
@@ -146,6 +148,7 @@ function updatePlay(dt) {
   if (!bossOn && P.x > L.arena + 40) {
     bossOn = true; boss = makeEnemy(L.boss, L.length - 80); boss.hp = L.bossHp; enemies.push(boss); banner = L.bossName; bannerT = 2.5; SFX.roar();
   }
+  if (winT > 0 && (winT -= dt) <= 0) return collect({ k: L.reward });
   for (const a of allies) if (!a.met && Math.abs(P.x - a.x) < 40) {
     a.met = true;
     if (a.gift === 'heal') P.hp = P.maxHp;
